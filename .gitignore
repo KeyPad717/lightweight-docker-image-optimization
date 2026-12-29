@@ -10,6 +10,14 @@ cmake-build-*/
 *.so
 *.out
 
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+.venv/
+venv/
+
 # IDE / OS
 .vscode/
 .idea/
