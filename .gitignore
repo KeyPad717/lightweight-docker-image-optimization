@@ -1,0 +1,24 @@
+# Project planning
+roadmap.txt
+
+# C/C++ build artifacts
+build/
+cmake-build-*/
+*.o
+*.obj
+*.a
+*.so
+*.out
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Benchmark / tool outputs
+results/*.csv
+results/*.json
+*.log
