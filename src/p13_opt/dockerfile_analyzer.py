@@ -43,17 +43,49 @@ def _strip_comments_and_join_continuations(text: str) -> list[tuple[int, str]]:
     return instructions
 
 
+def _parse_from_instruction(instr: str) -> tuple[str, str | None]:
+    """Return (image_ref, stage_name) from a FROM instruction, skipping flags like --platform=..."""
+    tokens = instr.split()[1:]
+    idx = 0
+    while idx < len(tokens) and tokens[idx].startswith("--"):
+        idx += 1
+    image_ref = tokens[idx] if idx < len(tokens) else ""
+    stage_name: str | None = None
+    if idx + 2 < len(tokens) and tokens[idx + 1].upper() == "AS":
+        stage_name = tokens[idx + 2]
+    return image_ref, stage_name
+
+
+def _is_untagged_or_latest(image_ref: str) -> bool:
+    """Return True if image_ref uses :latest or has no tag (handling registry ports and @digest)."""
+    without_digest = image_ref.split("@", 1)[0]
+    last_segment = without_digest.rsplit("/", 1)[-1]
+    if ":" not in last_segment:
+        return True
+    return last_segment.endswith(":latest")
+
+
 def analyze_dockerfile(dockerfile_path: Path) -> list[Finding]:
     """Parse a Dockerfile and return a list of anti-pattern findings."""
     text = dockerfile_path.read_text(encoding="utf-8")
     instructions = _strip_comments_and_join_continuations(text)
     findings: list[Finding] = []
 
-    from_count = 0
-    last_from_line = 0
-    has_apt_update_alone = False
+    stage_names: set[str] = set()
+    stages: list[list[tuple[int, str]]] = []
 
-    build_tool_pkgs = ("gcc", "g++", "make", "cmake", "build-essential", "rustc", "cargo")
+    build_tool_patterns = (
+        r"(?<!\w)gcc(?!\w)",
+        r"(?<!\w)g\+\+(?!\w)",
+        r"(?<!\w)make(?!\w)",
+        r"(?<!\w)cmake(?!\w)",
+        r"(?<!\w)build-essential(?!\w)",
+        r"(?<!\w)rustc(?!\w)",
+        r"(?<!\w)cargo(?!\w)",
+    )
+    pkg_install_re = re.compile(
+        r"\b(?:(?:apt-get|apt)\s+(?:-[a-z]+\s+)*install|apk\s+add|pip3?\s+install|npm\s+install)\b"
+    )
     cache_clean_markers = (
         "/var/lib/apt/lists",
         "apt-get clean",
@@ -67,26 +99,29 @@ def analyze_dockerfile(dockerfile_path: Path) -> list[Finding]:
         upper = instr.upper()
 
         if upper.startswith("FROM "):
-            from_count += 1
-            last_from_line = line_no
-            image_ref = instr.split()[1]
-            if ":" not in image_ref or image_ref.endswith(":latest"):
-                findings.append(
-                    Finding(
-                        rule="latest-tag",
-                        severity="medium",
-                        line=line_no,
-                        message=f"Base image '{image_ref}' uses implicit or explicit :latest tag.",
-                        recommendation="Pin a specific version or slim/alpine tag (and digest for reproducibility).",
+            stages.append([])
+            image_ref, stage_name = _parse_from_instruction(instr)
+            if image_ref and image_ref.lower() not in stage_names and image_ref.lower() != "scratch":
+                if _is_untagged_or_latest(image_ref):
+                    findings.append(
+                        Finding(
+                            rule="latest-tag",
+                            severity="medium",
+                            line=line_no,
+                            message=f"Base image '{image_ref}' uses implicit or explicit :latest tag.",
+                            recommendation="Pin a specific version or slim/alpine tag (and digest for reproducibility).",
+                        )
                     )
-                )
+            if stage_name:
+                stage_names.add(stage_name.lower())
+        elif stages:
+            stages[-1].append((line_no, instr))
 
-        elif upper.startswith("RUN "):
+        if upper.startswith("RUN "):
             cmd = instr[4:].strip()
             lower_cmd = cmd.lower()
 
-            if re.search(r"\bapt-get\s+update\b", lower_cmd) and "install" not in lower_cmd:
-                has_apt_update_alone = True
+            if re.search(r"\b(?:apt-get|apt)\s+update\b", lower_cmd) and "install" not in lower_cmd:
                 findings.append(
                     Finding(
                         rule="separate-apt-update",
@@ -97,7 +132,7 @@ def analyze_dockerfile(dockerfile_path: Path) -> list[Finding]:
                     )
                 )
 
-            if any(pkg_cmd in lower_cmd for pkg_cmd in ("apt-get install", "apk add", "pip install", "npm install")):
+            if pkg_install_re.search(lower_cmd):
                 if not any(marker in lower_cmd for marker in cache_clean_markers):
                     findings.append(
                         Finding(
@@ -109,20 +144,9 @@ def analyze_dockerfile(dockerfile_path: Path) -> list[Finding]:
                         )
                     )
 
-            if any(re.search(rf"\b{re.escape(tool)}\b", lower_cmd) for tool in build_tool_pkgs):
-                findings.append(
-                    Finding(
-                        rule="build-tools-in-image",
-                        severity="medium",
-                        line=line_no,
-                        message="Build tools referenced in RUN; if in final stage, they bloat the runtime image.",
-                        recommendation="Use a multi-stage build so compilers/build tools stay in the builder stage.",
-                    )
-                )
-
         elif upper.startswith("COPY "):
-            parts = instr.split()
-            if len(parts) >= 3 and parts[1] == ".":
+            parts = [p for p in instr.split()[1:] if not p.startswith("--")]
+            if len(parts) >= 2 and parts[0] in (".", "./"):
                 dockerignore = dockerfile_path.parent / ".dockerignore"
                 if not dockerignore.exists():
                     findings.append(
@@ -130,17 +154,34 @@ def analyze_dockerfile(dockerfile_path: Path) -> list[Finding]:
                             rule="copy-without-dockerignore",
                             severity="medium",
                             line=line_no,
-                            message="'COPY . .' used without a .dockerignore file in the build context.",
+                            message=f"'COPY {parts[0]} ...' used without a .dockerignore file in the build context.",
                             recommendation="Add a .dockerignore file to exclude .git, build artifacts, and temporary files.",
                         )
                     )
 
-    if from_count <= 1 and last_from_line > 0:
+    # Flag build tools only in the final stage.
+    if stages:
+        for line_no, instr in stages[-1]:
+            if instr.upper().startswith("RUN "):
+                lower_cmd = instr[4:].strip().lower()
+                if any(re.search(pat, lower_cmd) for pat in build_tool_patterns):
+                    findings.append(
+                        Finding(
+                            rule="build-tools-in-image",
+                            severity="medium",
+                            line=line_no,
+                            message="Build tools referenced in final stage RUN; they bloat the runtime image.",
+                            recommendation="Use a multi-stage build so compilers/build tools stay in the builder stage.",
+                        )
+                    )
+
+    if len(stages) <= 1 and instructions:
+        first_from_line = next((ln for ln, ins in instructions if ins.upper().startswith("FROM ")), 1)
         findings.append(
             Finding(
                 rule="no-multistage-build",
                 severity="low",
-                line=last_from_line,
+                line=first_from_line,
                 message="Single-stage Dockerfile detected.",
                 recommendation="Consider a multi-stage build if build dependencies are not needed at runtime.",
             )

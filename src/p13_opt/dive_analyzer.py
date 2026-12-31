@@ -11,11 +11,11 @@ import tempfile
 
 
 CACHE_PATH_MARKERS = (
-    "/var/lib/apt/lists",
-    "/var/cache/apt",
-    "/var/cache/apk",
-    "/root/.cache/pip",
-    "/root/.npm",
+    "var/lib/apt/lists",
+    "var/cache/apt",
+    "var/cache/apk",
+    "root/.cache/pip",
+    "root/.npm",
 )
 
 
@@ -32,7 +32,7 @@ class DiveAnalysis:
     image: str
     efficiency_score: float
     size_bytes: int
-    wasted_bytes: int
+    inefficient_bytes: int
     layer_count: int
     largest_layers: list[LayerSummary]
     inefficient_files: list[dict]
@@ -44,43 +44,61 @@ class DiveAnalysis:
         return data
 
 
+def _normalize_path(path: str) -> str:
+    return path.lstrip("/")
+
+
+def _is_cache_path(path: str) -> bool:
+    norm = _normalize_path(path)
+    return any(marker in norm for marker in CACHE_PATH_MARKERS)
+
+
 def parse_dive_json(image: str, data: dict, top_n_layers: int = 5) -> DiveAnalysis:
     """Parse Dive JSON output into a structured DiveAnalysis."""
     image_info = data.get("image", {})
     layers_raw = data.get("layer", [])
-    inefficient_raw = image_info.get("inefficientFiles", [])
+    file_refs_raw = image_info.get("fileReference", [])
 
-    layers = [
-        LayerSummary(
-            index=int(layer.get("index", idx)),
-            id=str(layer.get("id", "")),
-            size_bytes=int(layer.get("sizeBytes", 0)),
-            command=str(layer.get("command", "")),
+    layers: list[LayerSummary] = []
+    cache_file_sizes: dict[str, int] = {}
+
+    for idx, layer in enumerate(layers_raw):
+        layers.append(
+            LayerSummary(
+                index=int(layer.get("index", idx)),
+                id=str(layer.get("id", "")),
+                size_bytes=int(layer.get("sizeBytes", 0)),
+                command=str(layer.get("command", "")),
+            )
         )
-        for idx, layer in enumerate(layers_raw)
-    ]
+        for entry in layer.get("fileList", []):
+            raw_path = str(entry.get("path", ""))
+            norm_path = _normalize_path(raw_path)
+            if norm_path and _is_cache_path(norm_path):
+                # Track by normalized path so the same file isn't counted twice.
+                cache_file_sizes[norm_path] = int(entry.get("sizeBytes", 0))
+
     largest_layers = sorted(layers, key=lambda l: l.size_bytes, reverse=True)[:top_n_layers]
 
     inefficient_files = []
-    package_cache_bytes = 0
-    for item in inefficient_raw:
-        path = str(item.get("path", ""))
-        wasted = int(item.get("wastedBytes", item.get("sizeBytes", 0)))
+    for item in file_refs_raw:
+        file_path = str(item.get("file", ""))
+        size_bytes = int(item.get("sizeBytes", 0))
         inefficient_files.append(
             {
-                "path": path,
+                "file": file_path,
                 "count": int(item.get("count", 1)),
-                "wasted_bytes": wasted,
+                "size_bytes": size_bytes,
             }
         )
-        if any(marker in path for marker in CACHE_PATH_MARKERS):
-            package_cache_bytes += wasted
+
+    package_cache_bytes = sum(cache_file_sizes.values())
 
     return DiveAnalysis(
         image=image,
         efficiency_score=float(image_info.get("efficiencyScore", 0.0)),
         size_bytes=int(image_info.get("sizeBytes", 0)),
-        wasted_bytes=int(image_info.get("wastedBytes", 0)),
+        inefficient_bytes=int(image_info.get("inefficientBytes", 0)),
         layer_count=len(layers),
         largest_layers=largest_layers,
         inefficient_files=inefficient_files,

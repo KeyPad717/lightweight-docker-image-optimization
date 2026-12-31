@@ -30,3 +30,4 @@ Thumbs.db
 results/*.csv
 results/*.json
 *.log
+*.zip

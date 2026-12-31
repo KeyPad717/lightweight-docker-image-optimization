@@ -16,4 +16,10 @@ Every optimization rule is gated by a **smoke test** (container starts and healt
 
 ## 3. Benchmark Subjects
 15 small sample applications built on popular base images:
-`python`, `node`, `golang`, `openjdk`, `nginx`, `ruby`, `php`, `rust`, `dotnet`, `alpine`, `ubuntu`, `debian`, `postgres`, `redis`, `httpd`.
+`python`, `node`, `golang`, `openjdk` (`eclipse-temurin`), `nginx`, `ruby`, `php`, `rust`, `dotnet`, `alpine`, `ubuntu`, `debian`, `postgres`, `redis`, `httpd`.
+
+## 4. Layer Deduplication (Definition & Measurement)
+In this project, **layer deduplication** means identifying files that are duplicated or overwritten across image layers (via Dive's `image.fileReference` and `image.inefficientBytes`) and eliminating those redundant copies by merging `RUN` steps, cleaning package-manager caches in the same layer, and separating build/runtime stages. We measure it directly using `inefficientBytes` and `efficiencyScore` before and after optimization.
+
+## 5. Threats to Validity
+- **Deliberately wasteful baseline packages**: Several baseline sample Dockerfiles (e.g., `python`, `node`, `nginx`, `ruby`, `php`, `ubuntu`, `debian`, `postgres`, `redis`, `httpd`) intentionally include extra packages such as `curl` or `vim` and separate `apt-get update` layers to represent unoptimized real-world Dockerfiles. Size and CVE reductions on these baselines therefore reflect both base-image/stage optimization and removal of those uncleaned/unneeded packages.
