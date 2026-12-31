@@ -1,0 +1,28 @@
+{
+  "target": "p13-rust:baseline",
+  "dockerfile": "samples/rust/Dockerfile",
+  "findings": [
+    {
+      "rule": "copy-without-dockerignore",
+      "severity": "medium",
+      "line": 3,
+      "message": "'COPY . ...' used without a .dockerignore file in the build context.",
+      "recommendation": "Add a .dockerignore file to exclude .git, build artifacts, and temporary files."
+    },
+    {
+      "rule": "build-tools-in-image",
+      "severity": "medium",
+      "line": 4,
+      "message": "Build tools referenced in final stage RUN; they bloat the runtime image.",
+      "recommendation": "Use a multi-stage build so compilers/build tools stay in the builder stage."
+    },
+    {
+      "rule": "no-multistage-build",
+      "severity": "low",
+      "line": 1,
+      "message": "Single-stage Dockerfile detected.",
+      "recommendation": "Consider a multi-stage build if build dependencies are not needed at runtime."
+    }
+  ],
+  "dive_error": "dive failed for 'p13-rust:baseline': Error response from daemon: pull access denied for p13-rust, repository does not exist or may require 'docker login'\ncannot fetch image\nexit status 1"
+}

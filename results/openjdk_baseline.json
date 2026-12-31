@@ -1,0 +1,21 @@
+{
+  "target": "p13-openjdk:baseline",
+  "dockerfile": "samples/openjdk/Dockerfile",
+  "findings": [
+    {
+      "rule": "copy-without-dockerignore",
+      "severity": "medium",
+      "line": 3,
+      "message": "'COPY . ...' used without a .dockerignore file in the build context.",
+      "recommendation": "Add a .dockerignore file to exclude .git, build artifacts, and temporary files."
+    },
+    {
+      "rule": "no-multistage-build",
+      "severity": "low",
+      "line": 1,
+      "message": "Single-stage Dockerfile detected.",
+      "recommendation": "Consider a multi-stage build if build dependencies are not needed at runtime."
+    }
+  ],
+  "dive_error": "dive failed for 'p13-openjdk:baseline': Error response from daemon: pull access denied for p13-openjdk, repository does not exist or may require 'docker login'\ncannot fetch image\nexit status 1"
+}

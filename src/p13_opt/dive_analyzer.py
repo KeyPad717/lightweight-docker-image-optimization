@@ -113,6 +113,22 @@ def run_dive_analysis(image: str) -> DiveAnalysis:
         cmd = ["dive", image, "--json", str(out_json)]
         proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if proc.returncode != 0 or not out_json.exists():
+            # Fallback for Docker 29+ where dive 0.12.0 cannot read local daemon directly.
+            tar_path = Path(tmp) / "image.tar"
+            save_proc = subprocess.run(
+                ["docker", "save", image, "-o", str(tar_path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if save_proc.returncode == 0 and tar_path.exists():
+                proc = subprocess.run(
+                    ["dive", "--source", "docker-archive", str(tar_path), "--json", str(out_json)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+        if proc.returncode != 0 or not out_json.exists():
             raise RuntimeError(f"dive failed for '{image}': {proc.stderr.strip() or proc.stdout.strip()}")
         data = json.loads(out_json.read_text(encoding="utf-8"))
 

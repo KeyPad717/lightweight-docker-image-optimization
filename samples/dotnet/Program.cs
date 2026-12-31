@@ -1,1 +1,1 @@
-Console.WriteLine("ok");
+System.Console.WriteLine("ok");

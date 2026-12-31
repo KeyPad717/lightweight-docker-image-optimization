@@ -1,0 +1,28 @@
+{
+  "target": "p13-ubuntu:baseline",
+  "dockerfile": "samples/ubuntu/Dockerfile",
+  "findings": [
+    {
+      "rule": "separate-apt-update",
+      "severity": "medium",
+      "line": 2,
+      "message": "Standalone 'apt-get update' creates an extra layer and risks stale package lists.",
+      "recommendation": "Combine 'apt-get update && apt-get install -y ...' in a single RUN."
+    },
+    {
+      "rule": "no-cache-cleanup",
+      "severity": "high",
+      "line": 3,
+      "message": "Package installation without cache cleanup leaves package-manager caches in the layer.",
+      "recommendation": "Clean caches in the same RUN (e.g., 'rm -rf /var/lib/apt/lists/*' or '--no-cache')."
+    },
+    {
+      "rule": "no-multistage-build",
+      "severity": "low",
+      "line": 1,
+      "message": "Single-stage Dockerfile detected.",
+      "recommendation": "Consider a multi-stage build if build dependencies are not needed at runtime."
+    }
+  ],
+  "dive_error": "dive failed for 'p13-ubuntu:baseline': Error response from daemon: pull access denied for p13-ubuntu, repository does not exist or may require 'docker login'\ncannot fetch image\nexit status 1"
+}
