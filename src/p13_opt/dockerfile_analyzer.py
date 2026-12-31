@@ -84,11 +84,12 @@ def analyze_dockerfile(dockerfile_path: Path) -> list[Finding]:
         r"(?<!\w)cargo(?!\w)",
     )
     pkg_install_re = re.compile(
-        r"\b(?:(?:apt-get|apt)\s+(?:-[a-z]+\s+)*install|apk\s+add|pip3?\s+install|npm\s+install)\b"
+        r"\b(?:(?:apt-get|apt)\s+(?:-{1,2}\S+\s+)*install|apk\s+add|pip3?\s+install|npm\s+install)\b"
     )
     cache_clean_markers = (
         "/var/lib/apt/lists",
         "apt-get clean",
+        "apt clean",
         "--no-cache",
         "rm -rf /var/cache/apk",
         "--no-cache-dir",

@@ -9,6 +9,6 @@
 - **Trivy & Grype**: Vulnerability scanners for container images. Trivy serves as the primary CVE scanner (with pinned vulnerability DB versions for reproducibility), and Grype serves as a cross-check.
 
 ## 2. Research Context
-- **Image-Debloating Studies (e.g., Cimplifier, DockerSlim-style approaches)**: Focus on reducing container attack surface and size by removing unnecessary binaries, libraries, and build artifacts.
+- **Cimplifier: Automatically Debloating Containers** (Rastogi et al., ESEC/FSE 2017): Automatically debloats containers by partitioning and removing unnecessary files/dependencies while preserving functionality, achieving up to 95% size reduction. Link: https://dl.acm.org/doi/10.1145/3106237.3106271
 - **Container CVE Studies**: Highlight how base-image bloat and uncleaned package-manager caches (`apt`, `apk`, `pip`, `npm`) inflate both image size and vulnerability counts.
-- **Layer Caching Trade-off**: Fewer layers is not always strictly better because shared base layers can be cached across images; our evaluation explicitly accounts for this.
+- **Layer Caching Trade-off**: Fewer layers is not always strictly better because shared base layers can be cached between images; our evaluation explicitly accounts for this.

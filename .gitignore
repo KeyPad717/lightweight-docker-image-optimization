@@ -1,5 +1,6 @@
 # Project planning
 roadmap.txt
+docs/
 
 # C/C++ build artifacts
 build/
@@ -25,9 +26,9 @@ venv/
 *~
 .DS_Store
 Thumbs.db
+docs/
 
 # Benchmark / tool outputs
 results/*.csv
-results/*.json
 *.log
 *.zip

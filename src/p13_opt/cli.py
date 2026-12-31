@@ -76,6 +76,7 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
             print(f"  [{f.severity.upper()}] L{f.line} ({f.rule}): {f.message}")
             print(f"    -> {f.recommendation}")
 
+    exit_code = 0
     if not target_is_dockerfile:
         try:
             dive_res = run_dive_analysis(args.target)
@@ -89,8 +90,9 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
             for rec in recs:
                 print(f"  -> {rec}")
         except RuntimeError as exc:
+            report["dive_error"] = str(exc)
             print(f"Error: {exc}", file=sys.stderr)
-            return 1
+            exit_code = 1
 
     if args.json_out:
         out_path = Path(args.json_out)
@@ -98,7 +100,7 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
         out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"JSON report written to {out_path}")
 
-    return 0
+    return exit_code
 
 
 def main(argv: list[str] | None = None) -> int:

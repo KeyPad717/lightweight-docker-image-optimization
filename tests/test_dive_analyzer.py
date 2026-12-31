@@ -17,8 +17,8 @@ class TestDiveAnalyzer(unittest.TestCase):
                     "sizeBytes": 600000,
                     "command": "FROM ubuntu:24.04",
                     "fileList": [
-                        {"path": "var/lib/apt/lists/Packages", "sizeBytes": 120000},
-                        {"path": "usr/bin/env", "sizeBytes": 50000},
+                        {"path": "var/lib/apt/lists/Packages", "size": 120000},
+                        {"path": "usr/bin/env", "size": 50000},
                     ],
                 },
                 {
@@ -27,10 +27,10 @@ class TestDiveAnalyzer(unittest.TestCase):
                     "sizeBytes": 400000,
                     "command": "RUN apt-get update && apt-get install -y curl",
                     "fileList": [
-                        {"path": "var/lib/apt/lists/Packages", "sizeBytes": 120000},
-                        {"path": "root/.cache/pip/http/pkg.whl", "sizeBytes": 80000},
-                        {"path": "root/.npm/_cacache/index", "sizeBytes": 30000},
-                        {"path": "var/cache/apk/APKINDEX.tar.gz", "sizeBytes": 20000},
+                        {"path": "var/lib/apt/lists/Packages", "size": 120000},
+                        {"path": "root/.cache/pip/http/pkg.whl", "size": 80000},
+                        {"path": "root/.npm/_cacache/index", "size": 30000},
+                        {"path": "var/cache/apk/APKINDEX.tar.gz", "size": 20000},
                     ],
                 },
             ],
@@ -52,8 +52,8 @@ class TestDiveAnalyzer(unittest.TestCase):
         self.assertEqual(result.largest_layers[0].id, "sha256:aaa")
         self.assertEqual(result.inefficient_files[0]["file"], "/var/lib/apt/lists/Packages")
         self.assertEqual(result.inefficient_files[0]["size_bytes"], 120000)
-        # 120000 (apt, counted once) + 80000 (pip) + 30000 (npm) + 20000 (apk) = 250000
-        self.assertEqual(result.package_cache_bytes, 250000)
+        # 120000 + 120000 (apt across 2 layers) + 80000 (pip) + 30000 (npm) + 20000 (apk) = 370000
+        self.assertEqual(result.package_cache_bytes, 370000)
 
 
 if __name__ == "__main__":

@@ -58,6 +58,18 @@ class TestDockerfileAnalyzer(unittest.TestCase):
         )
         self.assertNotIn("build-tools-in-image", {f.rule for f in findings})
 
+    def test_long_options_in_apt_install(self):
+        findings = self._analyze_text(
+            "FROM ubuntu:24.04\nRUN apt-get --yes install curl\nRUN apt-get --no-install-recommends install wget\n"
+        )
+        self.assertEqual([f.rule for f in findings].count("no-cache-cleanup"), 2)
+
+    def test_apt_clean_counts_as_cleanup(self):
+        findings = self._analyze_text(
+            "FROM ubuntu:24.04\nRUN apt update && apt install -y curl && apt clean\n"
+        )
+        self.assertNotIn("no-cache-cleanup", {f.rule for f in findings})
+
 
 if __name__ == "__main__":
     unittest.main()

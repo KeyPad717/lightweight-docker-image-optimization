@@ -60,7 +60,7 @@ def parse_dive_json(image: str, data: dict, top_n_layers: int = 5) -> DiveAnalys
     file_refs_raw = image_info.get("fileReference", [])
 
     layers: list[LayerSummary] = []
-    cache_file_sizes: dict[str, int] = {}
+    package_cache_bytes = 0
 
     for idx, layer in enumerate(layers_raw):
         layers.append(
@@ -75,8 +75,7 @@ def parse_dive_json(image: str, data: dict, top_n_layers: int = 5) -> DiveAnalys
             raw_path = str(entry.get("path", ""))
             norm_path = _normalize_path(raw_path)
             if norm_path and _is_cache_path(norm_path):
-                # Track by normalized path so the same file isn't counted twice.
-                cache_file_sizes[norm_path] = int(entry.get("sizeBytes", 0))
+                package_cache_bytes += int(entry.get("size", 0))
 
     largest_layers = sorted(layers, key=lambda l: l.size_bytes, reverse=True)[:top_n_layers]
 
@@ -91,8 +90,6 @@ def parse_dive_json(image: str, data: dict, top_n_layers: int = 5) -> DiveAnalys
                 "size_bytes": size_bytes,
             }
         )
-
-    package_cache_bytes = sum(cache_file_sizes.values())
 
     return DiveAnalysis(
         image=image,
